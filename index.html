@@ -521,28 +521,39 @@ function enviar(){
     return setStep('step-discard');
   }
 
-  fetch('https://formspree.io/f/xzdwjgno',{
+  function lerCookie(n){return (document.cookie.match('(^|;)\\s*'+n+'\\s*=\\s*([^;]+)')||[])[2]||null;}
+
+  fetch('/api/lead-intake',{
     method:'POST',
     headers:{'Content-Type':'application/json','Accept':'application/json'},
     body:JSON.stringify({
       name:nome,
       email:email,
       phone:telefone,
-      practiceArea:area,
-      revenueRange:faturamento,
-      field_e98ba71:faturamento==='Até R$ 15.000'?investimento:'N/A',
+      area:area,
+      faturamento:faturamento,
+      investimento:faturamento==='Até R$ 15.000'?investimento:'N/A',
+      fbp:lerCookie('_fbp'),
+      fbc:lerCookie('_fbc'),
+      user_agent:navigator.userAgent,
+      landing_page_url:location.href,
       utm_source:$('#utm_source').value,
       utm_medium:$('#utm_medium').value,
       utm_campaign:$('#utm_campaign').value,
       utm_content:$('#utm_content').value,
       utm_term:$('#utm_term').value,
       fbclid:$('#fbclid').value,
-      disqualified:$('#disqualified').value,
-      qualified:$('#qualified').value,
       utm_id:$('#utm_id').value,
       pageUrl:$('#pageUrl').value
     })
-  }).then(r=>r.ok?location.href='obrigado/':alert('Erro ao enviar. Tente novamente.'))
+  }).then(async r=>{
+      if(!r.ok) return alert('Erro ao enviar. Tente novamente.');
+      const data=await r.json();
+      // dataLayer p/ GTM (fase 2 — browser pixel como 2ª fonte do mesmo event_id)
+      window.dataLayer=window.dataLayer||[];
+      window.dataLayer.push({event:'lead_submitted',event_id:data.event_id,mql_event_id:data.mql_event_id,is_mql:data.is_mql});
+      location.href=data.redirect_url||'obrigado/';
+    })
     .catch(()=>alert('Erro de conexão. Tente novamente.'));
 }
 </script>
