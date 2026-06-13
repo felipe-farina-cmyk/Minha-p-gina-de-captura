@@ -1,0 +1,24 @@
+CLONE ESTÁTICO — advleads.com.br
+=================================
+Espelho fiel 1:1 do HTML/CSS/JS/assets reais (WordPress/Elementor).
+Trackers (GTM, Meta Pixel) removidos. Google Fonts localizadas.
+
+COMO ABRIR
+----------
+Dê dois cliques em "Abrir Clone.command".
+(Os vídeos de depoimento exigem servidor HTTP local — por isso o launcher,
+em vez de abrir o index.html direto. O launcher sobe um servidor e abre o navegador.)
+
+ESTRUTURA
+---------
+index.html ............ página clonada (URLs reescritas pra local)
+wp-content/ ........... imagens, vídeos, CSS e JS do Elementor
+assets/ ............... Google Fonts localizadas (Poppins)
+_reference/ ........... screenshots de comparação (original vs clone)
+mirror.mjs ............ script que gerou o mirror (reprodutível)
+index.raw.html ........ HTML-fonte original baixado (backup)
+
+OBSERVAÇÕES
+-----------
+- Formulário e endpoints (admin-ajax/wp-json) não funcionam offline (são do WP).
+- Sem favicon: o site original também não tem.
