@@ -9,11 +9,10 @@ import { insertLead, updateLead } from "./_lib/db.js";
 import { createKommoLead } from "./_lib/kommo.js";
 
 // ───────────────────────────────────────────────────────────────────────────
-// [ADAPTAR — ADVOGADOS] Regra de qualificação (MQL = dispara SubmitApplication).
+// Regra de qualificação (MQL = dispara SubmitApplication).
 // Felipe definiu: advogado com faturamento > R$ 30k. As faixas do form não têm
-// corte exato em 30k, então o padrão abaixo considera MQL TODAS as faixas acima
-// de "Até R$ 15.000". ⚠️ CONFIRMAR: a faixa "De R$ 15.000 a R$ 50.000" deve
-// contar como MQL? Se não, mova-a para NON_MQL_FATURAMENTO.
+// corte exato em 30k. Decisão confirmada (2026-06-13): a faixa
+// "De R$ 15.000 a R$ 50.000" CONTA como MQL — só "Até R$ 15.000" não dispara.
 const NON_MQL_FATURAMENTO = new Set(["Até R$ 15.000"]);
 
 function decideMql({ faturamento }) {
