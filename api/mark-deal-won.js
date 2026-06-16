@@ -1,12 +1,35 @@
 // POST /api/mark-deal-won
 // Dispara o evento Purchase. Chamado de duas formas:
-//  (a) Webhook do Kommo quando o lead entra no estágio "Ganho"  -> body traz o
-//      kommo lead id (leads[status][0][id]) — buscamos o lead pelo kommo_lead_id;
-//  (b) Manualmente / bootstrap: body { lead_id, value? } direto.
+//  (a) Webhook do Kommo "status_lead" -> body (form-urlencoded com chaves em
+//      colchetes) traz leads[status][0][id]/[status_id]/[price]. Só dispara
+//      Purchase quando a NOVA etapa (status_id) está em KOMMO_WON_STATUS_IDS;
+//  (b) Manualmente / bootstrap: body { lead_id, value? } direto (sem guard).
 // Idempotente via carimbo purchase_event_sent_at.
 import { buildUserData } from "./_lib/hash.js";
 import { sendMetaEvent } from "./_lib/meta.js";
 import { getLead, updateLead } from "./_lib/db.js";
+
+// Status do Kommo que contam como "Ganho" (dispara Purchase). Configurável por
+// env (CSV). Default 142 = "Venda ganha" (status de sistema, igual em todo funil).
+const WON_STATUS_IDS = (process.env.KOMMO_WON_STATUS_IDS || "142")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+
+// Kommo envia webhook como form-urlencoded com chaves aninhadas em colchetes,
+// ex.: "leads[status][0][id]". A Vercel entrega isso como chaves planas — aqui
+// reconstruímos o objeto aninhado (índices viram chaves string, ok p/ [0]).
+function unflatten(flat) {
+  const out = {};
+  for (const [rawKey, value] of Object.entries(flat)) {
+    const path = rawKey.replace(/\]/g, "").split("[");
+    let node = out;
+    for (let i = 0; i < path.length; i++) {
+      const key = path[i];
+      if (i === path.length - 1) node[key] = value;
+      else node = node[key] ??= {};
+    }
+  }
+  return out;
+}
 
 // Extrai o lead do nosso banco a partir do corpo da requisição.
 async function resolveLead(body) {
@@ -36,6 +59,18 @@ export default async function handler(req, res) {
       try { body = JSON.parse(body); } catch { body = Object.fromEntries(new URLSearchParams(body)); }
     }
     body = body || {};
+    // Reconstrói chaves aninhadas do Kommo (leads[status][0][id]).
+    if (Object.keys(body).some((k) => k.includes("["))) body = unflatten(body);
+
+    // Guard: vindo do webhook de status, só prossegue se a nova etapa é "Ganho".
+    // Chamada direta com lead_id (manual/bootstrap) ignora o guard.
+    const statusEntry = body?.leads?.status?.[0];
+    if (!body.lead_id && statusEntry) {
+      const newStatus = String(statusEntry.status_id ?? "");
+      if (!WON_STATUS_IDS.includes(newStatus)) {
+        return res.status(200).json({ ignored: true, reason: `status ${newStatus} não é Ganho` });
+      }
+    }
 
     const { lead, value: incomingValue } = await resolveLead(body);
     if (!lead) return res.status(404).json({ error: "Lead não encontrado" });
