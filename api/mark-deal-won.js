@@ -62,10 +62,15 @@ export default async function handler(req, res) {
     // Reconstrói chaves aninhadas do Kommo (leads[status][0][id]).
     if (Object.keys(body).some((k) => k.includes("["))) body = unflatten(body);
 
-    // Guard: vindo do webhook de status, só prossegue se a nova etapa é "Ganho".
-    // Chamada direta com lead_id (manual/bootstrap) ignora o guard.
+    // Vindo do webhook do Kommo? (sem lead_id e com bloco de status). Quando é
+    // webhook, respondemos sempre 200 nos casos "não-acionáveis" — o Kommo
+    // desabilita webhooks que retornam erro. Chamada manual com lead_id mantém
+    // os códigos de erro úteis (404/422).
     const statusEntry = body?.leads?.status?.[0];
-    if (!body.lead_id && statusEntry) {
+    const isWebhook = !body.lead_id && !!statusEntry;
+
+    // Guard: só prossegue se a nova etapa é "Ganho".
+    if (isWebhook) {
       const newStatus = String(statusEntry.status_id ?? "");
       if (!WON_STATUS_IDS.includes(newStatus)) {
         return res.status(200).json({ ignored: true, reason: `status ${newStatus} não é Ganho` });
@@ -73,16 +78,21 @@ export default async function handler(req, res) {
     }
 
     const { lead, value: incomingValue } = await resolveLead(body);
-    if (!lead) return res.status(404).json({ error: "Lead não encontrado" });
+    if (!lead) {
+      // Negócio ganho que não veio da landing (sem registro no nosso banco): ignora.
+      if (isWebhook) return res.status(200).json({ ignored: true, reason: "lead não é da landing" });
+      return res.status(404).json({ error: "Lead não encontrado" });
+    }
 
     // Idempotência: não dispara duas vezes.
     if (lead.purchase_event_sent_at) {
       return res.status(200).json({ already_sent: true, sent_at: lead.purchase_event_sent_at });
     }
 
-    // Valor do contrato fechado. [ADAPTAR — ADVOGADOS] semântica do value (seção 6).
+    // Valor do contrato fechado. Semântica confirmada: valor do negócio no Kommo.
     const value = Number(incomingValue ?? lead.closed_value ?? 0);
     if (!value || value <= 0) {
+      if (isWebhook) return res.status(200).json({ skipped: true, reason: "valor do negócio zerado no Kommo" });
       return res.status(422).json({ error: "Valor fechado zerado — preencher antes de fechar" });
     }
 
